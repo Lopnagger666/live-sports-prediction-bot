@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live Sports Prediction Bot</title>
+<style>
+:root{color-scheme:dark;--bg:#08111f;--panel:#101e31;--line:#24364d;--muted:#9fb0c5;--cyan:#54d6e8;--green:#61d69a;--amber:#f4c56a}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#08111f,#0d1d31);font:15px system-ui;color:#edf5ff}
+main{max-width:1200px;margin:auto;padding:24px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+h1{margin:0;font-size:clamp(24px,4vw,36px)}.sub{color:var(--muted);margin-top:7px}
+.pill{border:1px solid #286b72;color:var(--cyan);border-radius:99px;padding:7px 12px;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0}
+.card,.panel{background:#101e31;border:1px solid var(--line);border-radius:16px;padding:16px}
+.metric{font-size:25px;font-weight:750}.muted{color:var(--muted);font-size:13px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
+label{display:block;color:var(--muted);font-size:12px;margin-bottom:6px}
+select,input,button{background:#0a1728;border:1px solid #31465f;color:#edf5ff;border-radius:9px;padding:11px}
+button{background:#146b78;border:0;font-weight:700;cursor:pointer}button:hover{filter:brightness(1.15)}
+.panel h2{font-size:18px;margin:0 0 12px}.games{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.game{background:#0b192b;border:1px solid #263a52;border-radius:12px;padding:14px}
+.teams{display:flex;justify-content:space-between;gap:12px;margin:12px 0;font-weight:700}
+.tag{font-size:11px;border-radius:6px;padding:4px 7px;background:#1d3048;color:var(--muted)}
+.note{border-left:3px solid var(--amber);padding:10px 12px;background:#241f18;color:#e9d9b5;border-radius:7px;margin:14px 0;font-size:13px}
+.good{color:var(--green)}.bad{color:#ff9b9b}.bar{height:7px;background:#26374d;border-radius:9px;overflow:hidden;margin-top:8px}.bar span{display:block;height:100%;background:linear-gradient(90deg,#40b9cf,#65dba0)}
+details{margin-top:14px}.small{font-size:12px;color:var(--muted);line-height:1.6}a{color:var(--cyan)}
+@media(max-width:760px){main{padding:15px}.grid{grid-template-columns:repeat(2,1fr)}.games{grid-template-columns:1fr}}
+</style></head><body><main>
+<div class="top"><div><h1>Sports Prediction Bot</h1><div class="sub">College + professional matchups · live scoreboard connection · evidence-first analysis</div></div><span class="pill">DATA CONNECTED WHEN AVAILABLE</span></div>
+<div class="grid">
+<div class="card"><div class="muted">Games loaded</div><div class="metric" id="mGames">—</div></div>
+<div class="card"><div class="muted">Scheduled / live</div><div class="metric" id="mLive">—</div></div>
+<div class="card"><div class="muted">Odds markets loaded</div><div class="metric" id="mOdds">—</div></div>
+<div class="card"><div class="muted">Injury feed</div><div class="metric">Not connected</div></div>
+</div>
+<div class="panel">
+<div class="controls">
+<div><label>League</label><select id="sport">{{ ''.join('<option>'+s+'</option>' for s in sports) }}</select></div>
+<div><label>Game date</label><input id="date" type="date"></div>
+<div><label>Odds API key (optional)</label><input id="key" type="password" placeholder="Paste provider key" style="min-width:230px"></div>
+<button onclick="loadAll()">Refresh analysis</button>
+</div>
+<div class="note">Important: the dashboard does not invent injury reports or historical stats. The free scoreboard feed supplies schedules/scores. Live sportsbook odds need an odds-provider key; injury and historical matchup feeds are not yet connected. No pick is guaranteed.</div>
+<h2>Today's matchups</h2><div id="status" class="muted">Loading games…</div><div id="games" class="games"></div>
+</div>
+<div class="panel" style="margin-top:14px"><h2>Odds & value watch</h2><div id="odds" class="small">Odds data will appear here when an API key and market data are available.</div></div>
+<details class="panel"><summary>How the prediction score works</summary><p class="small">This starter build intentionally does not generate a fabricated probability from incomplete data. A proper model should combine season strength, recent form, home/away splits, player availability, head-to-head history and market-implied probability. The next stage is to connect licensed/verified injury and historical-stat feeds, then back-test and calibrate probabilities. Odds value is measured against the bookmaker's implied probability after removing vig.</p></details>
+<p class="small">Sources: ESPN public scoreboard endpoint for schedule/results; The Odds API for optional US moneyline markets. Data coverage and provider terms/limits apply.</p>
+</main>
+<script>
+const dateEl=document.getElementById('date');
+dateEl.value=new Date().toLocaleDateString('en-CA');
+function fmtDate(d){return d.replaceAll('-','')}
+async function loadAll(){
+ const sport=document.getElementById('sport').value, date=fmtDate(dateEl.value), key=document.getElementById('key').value.trim();
+ document.getElementById('status').textContent='Refreshing scoreboard…';
+ document.getElementById('games').innerHTML='';
+ try{
+  const r=await fetch(`/api/games?sport=${encodeURIComponent(sport)}&date=${date}`), data=await r.json();
+  if(!r.ok)throw new Error(data.error||'Feed unavailable');
+  const games=data.games||[];
+  document.getElementById('mGames').textContent=games.length;
+  document.getElementById('mLive').textContent=games.filter(g=>!g.completed && !/scheduled|pre-game/i.test(g.status)).length;
+  document.getElementById('status').textContent=games.length?`${games.length} events · ${data.note}`:'No games returned for this league/date.';
+  document.getElementById('games').innerHTML=games.map(g=>{
+   const h=g.home||{},a=g.away||{};
+   const score=(x)=>x.score!==undefined?` · ${x.score}`:'';
+   const state=g.completed?'Final':g.status;
+   return `<article class="game"><div style="display:flex;justify-content:space-between;gap:8px"><span class="tag">${esc(state)}</span><span class="muted">${esc(g.venue||'Venue not listed')}</span></div>
+   <div class="teams"><div>${esc(a.name||'Away team')}<div class="muted">${esc(a.record||'Record unavailable')}</div></div><div style="text-align:right">${esc(h.name||'Home team')}<div class="muted">${esc(h.record||'Record unavailable')}</div></div></div>
+   <div class="muted">${esc(a.score??'—')} : ${esc(h.score??'—')} · Winner probability withheld until sufficient verified inputs are connected.</div>
+   <div class="note" style="margin-bottom:0">Injuries: not connected · H2H: not connected · odds: see odds panel</div></article>`;
+  }).join('');
+ }catch(e){document.getElementById('status').innerHTML=`<span class="bad">${esc(e.message)}</span>`;document.getElementById('mGames').textContent='—'}
+ try{
+  const url=`/api/odds?sport=${encodeURIComponent(sport)}${key?'&key='+encodeURIComponent(key):''}`;
+  const r=await fetch(url), d=await r.json(), rows=d.odds||[];
+  document.getElementById('mOdds').textContent=rows.length;
+  document.getElementById('odds').innerHTML=d.error?`<span class="muted">${esc(d.error)}</span>`:rows.slice(0,20).map(x=>`<div style="padding:8px 0;border-bottom:1px solid #263a52"><b>${esc(x.away_team)} @ ${esc(x.home_team)}</b><div class="muted">${(x.bookmakers||[]).slice(0,3).map(b=>esc(b.title)+': '+(b.markets||[]).flatMap(m=>m.outcomes||[]).map(o=>esc(o.name)+' '+esc(o.price)).join(' / ')).join(' · ')}</div></div>`).join('')||'No odds events returned.';
+ }catch(e){document.getElementById('odds').textContent=e.message}
+}
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+loadAll();
+</script></body></html>
